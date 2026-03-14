@@ -39,12 +39,21 @@ def init_db():
     c.execute("SELECT COUNT(*) FROM keys")
     if c.fetchone()[0] == 0:
         test_keys = [
-            ('VPN001', 'vless://example1@server.com:443?security=tls#VPN 1 месяц', 50),
+            # 1 месяц (50⭐)
+            ('VPN001',
+             'vless://05519058-d2ac-4f28-9e4a-2b2a1386749e@15.188.253.9:22224?type=ws&security=tls&path=/telegram-channel-vlessconfig&sni=trojan.burgerip.co.uk',
+             50),
             ('VPN002', 'vless://example2@server.com:443?security=tls#VPN 1 месяц', 50),
+
+            # 3 месяца (120⭐)
             ('VPN003', 'vless://example3@server.com:443?security=tls#VPN 3 месяца', 120),
             ('VPN004', 'vless://example4@server.com:443?security=tls#VPN 3 месяца', 120),
+
+            # 6 месяцев (200⭐)
             ('VPN005', 'vless://example5@server.com:443?security=tls#VPN 6 месяцев', 200),
             ('VPN006', 'vless://example6@server.com:443?security=tls#VPN 6 месяцев', 200),
+
+            # 12 месяцев (350⭐)
             ('VPN007', 'vless://example7@server.com:443?security=tls#VPN 12 месяцев', 350),
             ('VPN008', 'vless://example8@server.com:443?security=tls#VPN 12 месяцев', 350),
         ]
@@ -283,21 +292,69 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
 
     if query.data == 'catalog':
-        await catalog(update, context)
+        keys = get_available_keys()
+        if not keys:
+            await query.message.edit_text("😔 Ключи закончились")
+            return
+
+        # Группируем по цене
+        prices = {}
+        for code, price in keys:
+            if price not in prices:
+                prices[price] = []
+            prices[price].append(code)
+
+        text = "🛍 **Доступные ключи:**\n"
+        keyboard = []
+
+        for price in sorted(prices.keys()):
+            if price <= 50:
+                name = "🔑 1 месяц"
+            elif price <= 120:
+                name = "🔐 3 месяца"
+            elif price <= 200:
+                name = "💎 6 месяцев"
+            else:
+                name = "👑 12 месяцев"
+
+            count = len(prices[price])
+            text += f"\n{name} — {price} ⭐️ (осталось: {count})"
+            keyboard.append([InlineKeyboardButton(f"{name} — {price} ⭐️", callback_data=f'buy_{price}')])
+
+        await query.message.edit_text(text, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup(keyboard))
+
     elif query.data == 'mykeys':
-        await mykeys(update, context)
+        purchases = get_user_purchases(update.effective_user.id)
+        if not purchases:
+            await query.message.edit_text("📭 У тебя нет ключей")
+            return
+        text = "🔑 **Твои ключи:**\n"
+        for code, price, date in purchases:
+            if price <= 50:
+                name = "1 месяц"
+            elif price <= 120:
+                name = "3 месяца"
+            elif price <= 200:
+                name = "6 месяцев"
+            else:
+                name = "12 месяцев"
+            text += f"\n• {name} — код `{code}` от {date[:10]}"
+        await query.message.edit_text(text, parse_mode='Markdown')
+
     elif query.data == 'support':
         await query.message.edit_text(
             "📨 **Поддержка**\n\n/message ТЕКСТ - написать нам",
             parse_mode='Markdown',
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("◀️ Назад", callback_data='back')]])
         )
+
     elif query.data == 'help':
         await query.message.edit_text(
             "📚 **Помощь**\n\n/catalog - каталог\n/mykeys - мои ключи\n/getkey КОД - получить ключ\n/message ТЕКСТ - поддержка",
             parse_mode='Markdown',
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("◀️ Назад", callback_data='back')]])
         )
+
     elif query.data == 'back':
         keyboard = [
             [InlineKeyboardButton("🛍 Каталог", callback_data='catalog'),
@@ -307,6 +364,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         await query.message.edit_text("🔐 **VPN Store**", parse_mode='Markdown',
                                       reply_markup=InlineKeyboardMarkup(keyboard))
+
     elif query.data.startswith('buy_'):
         price = int(query.data.replace('buy_', ''))
         await buy_handler(update, context, price)
