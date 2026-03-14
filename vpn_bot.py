@@ -146,6 +146,51 @@ async def reply_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("❌ Ошибка")
 
 
+# ========== РАССЫЛКА ==========
+async def broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Рассылка сообщения всем пользователям (только для админа)"""
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    if not context.args:
+        await update.message.reply_text(
+            "❌ Напиши текст рассылки.\nПример: /broadcast Всем привет! Новые ключи в наличии!")
+        return
+
+    text = ' '.join(context.args)
+
+    # Получаем всех пользователей из базы
+    conn = sqlite3.connect('vpn_shop.db')
+    c = conn.cursor()
+    c.execute("SELECT DISTINCT user_id FROM purchases")
+    users = c.fetchall()
+    conn.close()
+
+    if not users:
+        await update.message.reply_text("📭 Нет пользователей для рассылки")
+        return
+
+    sent = 0
+    failed = 0
+
+    for user in users:
+        try:
+            await context.bot.send_message(
+                user[0],
+                f"📢 **Рассылка**\n\n{text}",
+                parse_mode='Markdown'
+            )
+            sent += 1
+        except:
+            failed += 1
+
+    await update.message.reply_text(
+        f"✅ Рассылка завершена!\n"
+        f"📨 Отправлено: {sent}\n"
+        f"❌ Не доставлено: {failed}"
+    )
+
+
 # ========== КОМАНДЫ ==========
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
@@ -375,11 +420,12 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         return
     await update.message.reply_text(
-        "👑 **Админка**\n\n"
+        "👑 **Админ-панель**\n\n"
         "/addkey КОД ЦЕНА КЛЮЧ - добавить ключ\n"
         "/stats - статистика\n"
-        "/reply ID ТЕКСТ - ответ\n"
-        "/export - бэкап",
+        "/broadcast ТЕКСТ - рассылка всем пользователям\n"
+        "/reply ID ТЕКСТ - ответ пользователю\n"
+        "/export - бэкап базы данных",
         parse_mode='Markdown')
 
 
@@ -442,6 +488,7 @@ def main():
     app.add_handler(CommandHandler("getkey", getkey))
     app.add_handler(CommandHandler("message", message_command))
     app.add_handler(CommandHandler("reply", reply_command))
+    app.add_handler(CommandHandler("broadcast", broadcast))
     app.add_handler(CommandHandler("admin", admin))
     app.add_handler(CommandHandler("addkey", addkey))
     app.add_handler(CommandHandler("stats", stats))
